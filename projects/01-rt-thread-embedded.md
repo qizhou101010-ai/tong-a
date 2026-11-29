@@ -10,6 +10,11 @@
 ## 技术栈
 STM32F103 / RT-Thread / ESP8266 / MQTT / LCD / C
 
+## 前置知识
+- C 语言：指针、结构体、回调函数
+- STM32 基础：GPIO、串口、定时器（课内微机原理已覆盖大半）
+- 操作系统概念：线程、信号量、消息队列、优先级反转
+
 ## 参考
 - RT-Thread/rt-thread（12.4k stars）：https://github.com/RT-Thread/rt-thread
 - whik/rtt_2019_ncov（STM32F103 + RT-Thread + ESP8266 联网 + LCD）：https://github.com/whik/rtt_2019_ncov
@@ -18,8 +23,13 @@ STM32F103 / RT-Thread / ESP8266 / MQTT / LCD / C
 1. RT-Thread Studio 建工程，点亮串口 + LED，跑通 finsh
 2. 拆三个线程：采集、上传、显示；信号量/消息队列同步
 3. ESP8266 接 MQTT 上云，LCD 显示状态
-4. 加 OTA 升级；整理 README + 演示视频
+4. 加 OTA 升级（进阶，F103 的 Flash 比较吃紧，先跑通再做）；整理 README + 演示视频
 5. 写简历条目：做了什么、指标（任务延迟、功耗）、遇到的问题
+
+## 验收标准
+- 三个线程稳定运行 24 小时不死机、不丢数据
+- WiFi 断开后能自动重连，MQTT 断线重连成功
+- 能说清楚：为什么用信号量而不用全局变量、线程优先级怎么排的
 
 ## 状态
 active
