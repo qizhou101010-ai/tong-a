@@ -31,4 +31,7 @@ ESP32 / MQTT / InfluxDB / Grafana / PCB（立创 EDA / KiCad）/ C++
 - 能说清楚：MQTT 的 QoS 选了哪档、为什么；PCB 上电源和信号线是怎么分的
 
 ## 状态
-active
+paused
+
+## 改编记录
+- **2026-11-30 | Antigravity（总控）**：状态由 `active` 调整为 `paused`（保留原文归档，不删除）。理由：2 个月窗口期有限，画 PCB/打板焊接会大量消耗时间且与高薪软件/网络安全/Linux C++ 研发面试题库脱节；经用户确认后暂停本案卷，将全部资源聚焦到 `02`（主战）与 `03`（纯 C++ 副战）。Grok 与 Muse 无需再投入额度改编本文件。

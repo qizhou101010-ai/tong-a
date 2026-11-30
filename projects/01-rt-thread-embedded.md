@@ -32,4 +32,7 @@ STM32F103 / RT-Thread / ESP8266 / MQTT / LCD / C
 - 能说清楚：为什么用信号量而不用全局变量、线程优先级怎么排的
 
 ## 状态
-active
+paused
+
+## 改编记录
+- **2026-11-30 | Antigravity（总控）**：状态由 `active` 调整为 `paused`（保留原文归档，不删除）。理由：用户最终求职目标锁定全国大城市 **20W+** 高薪研发岗；STM32F103 + ESP8266 连 MQTT 属于基础 MCU 课设级复杂度，与用户已有 STM32 经验重复度高、对冲刺 20W+ 研发拉动有限。未来 2 个月集中算力与精力主攻 `02-linux-cpp-dpi-gateway.md` 与 `03-k230-rk3588-vision.md`（纯 C++ 升级版）；Grok 与 Muse 暂停对本案卷的改编投入。
