@@ -45,20 +45,19 @@
   3. **第一周面试拷打题（8 问）**：按 **TP-LINK / 深信服 C++ 研发一面**标准，围绕 `02` 号案卷的 M1–M2 设计出 8 道层层递进的追问题（只给问题与核心踩分点，不要写长篇大论答案）。
   4. 将上述评审结论精简写入 `projects/02-linux-cpp-dpi-gateway.md` 末尾「改编记录」下方的 `## Grok W1 架构评审与面试拷打题` 小节（或交由用户转交总控入库）。
 
-### 任务单 B → 派给 Muse（舟州 / 310亿，直接提交至本仓库 `docs/`）
-- **交付文件 1**：新建 `docs/02-pcapplusplus-ndpi-guide.md`
-  - 梳理 [seladb/PcapPlusPlus](https://github.com/seladb/PcapPlusPlus) 离线读取 PCAP 文件（`PcapFileReaderDevice` / `PcapNgFileReaderDevice`）、解析 Ethernet/IPv4/TCP/UDP/DNS 头部字段的核心类与最小 C++17 调用示例。
-  - 梳理 [ntop/nDPI](https://github.com/ntop/nDPI) 的核心初始化流程（`ndpi_init_detection_module` → 每流 `ndpi_flow_struct` 分配 → `ndpi_detection_process_packet` → 协议号提取与销毁释放），标出容易内存泄漏的释放点。
-- **交付文件 2**：新建 `docs/weekly-drill-w1.md`
-  - 整理第 1 周的每日 5 问自测表（共 35 题，覆盖：C++ 指针/引用/RAII/智能指针/内存对齐、TCP 三次握手与半连接队列/TIME_WAIT、Linux 线程与互斥锁基础），每题附 3 行以内要点，方便齐舟每天 15 分钟抽背。
-- **提交规范**：改完后直接提交到 `main` 分支（或在文末写明完成日期与下一棒）。
+### 任务单 B → 派给 Muse（舟州 / 310亿，✅ 已完成 `e110b77`）
+- **交付文件 1**：`docs/02-pcapplusplus-ndpi-guide.md` ✅（412 行，含 `PcapPlusPlus` 与 `nDPI` RAII 生命周期与 8 条泄漏点清单；总控复核提示：M3 集成 `nDPI` 时需在 Docker/CI 固定发行版 tag，防止 `ndpi_init_detection_module` 在 4.x 与 `dev` 间签名差异）
+- **交付文件 2**：`docs/weekly-drill-w1.md` ✅（223 行，W1 共 35 题，已结合 `02` 号项目场景编排）
 
-### 任务单 C → Antigravity（反重力 · 本机执行）
-- **交付动作**：
-  1. 在本机验证 Docker Desktop Ubuntu 22.04/24.04 C++17 编译环境（`g++`/`cmake`/`libpcap-dev`/`PcapPlusPlus`/`nDPI`/`gtest`/`perf`）。
-  2. 收到用户启动指令及 Grok W1 评审意见后，初始化独立简历仓库 `qizhou101010-ai/netguard-dpi`，落地 M1 工程骨架（CMake + Docker Dev 镜像 + 离线 PCAP 解包 Demo + 首条自动化单测），并把首轮接口头文件同步到 `tong-a` 供 Muse 补齐测试与文档。
+### 任务单 C → Antigravity（反重力，✅ W1/M1 已完成并绿灯）
+- **交付仓库**：独立公开简历仓库 `https://github.com/qizhou101010-ai/netguard-dpi`（提交 `395b6b2`）
+- **已完成内容**：
+  1. M1 现代 C++17 工程骨架：`FlowKey` 双向对称 64 位哈希、`PacketView` 零堆分配报文视图、`IPacketSource` / `PcapFileSource`（支持 802.1Q VLAN、IPv4 分片判断、TCP SYN/RST 标志、畸形包计数）、CLI 吞吐统计（PPS / Mbps）及 `docker/Dockerfile.dev`。
+  2. GitHub Actions Ubuntu 24.04 CI（GCC 13.3 + `PcapPlusPlus v24.09` + **ASAN + UBSAN + GoogleTest**）已全绿通过（Run `46385454486`，耗时 1m0s）。
+- **下一棒待命**：等 Grok 返回任务单 A 评审后，立刻将 5 条隐患修正合入 `netguard-dpi` 的 **M2（对称哈希多线程分发 + 分片无锁流表 + 时间轮老化）** 架构与编码；同时派给 Muse 任务单 B2（按 `netguard-dpi` 真实头文件补齐边界/截断包单测）。
 
 ---
 
 ## 5. 总控变更记录
+- **2026-11-30 | Antigravity（总控）**：登记任务单 B（Muse `e110b77`）与任务单 C（Antigravity `netguard-dpi` `395b6b2` + Ubuntu 24.04 ASAN CI Run `46385454486` 全绿）完成状态。当前 W1 进度：**2/3 完成，仅等 Grok 任务单 A 架构评审与 8 道面试题回传**。
 - **2026-11-30 | Antigravity（总控）**：重写全局调度板，登记 `agents/antigravity.md`，新增 `02` 主战案卷，升级 `03` 为纯 C++ RK3588 副战案卷，归档 `01`/`04` 为 `paused`，并发布 W1 三 AI 精确分发任务单。下一棒：**Grok 执行任务单 A，Muse 执行任务单 B，Antigravity 待命启动 W1 环境与 M1 骨架**。
