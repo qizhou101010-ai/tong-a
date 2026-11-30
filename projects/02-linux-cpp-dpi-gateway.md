@@ -73,3 +73,149 @@ active
 
 ## 改编记录
 - **2026-11-30 | Antigravity（总控）**：新建 `02` 号主战案卷。理由：用户明确将目标锁定在全国大城市本科年包 20W+、不卡死普通二本且 HC 盘子大的岗位，同时希望在 GitHub 开源底座上用三 AI 订阅做深度二次改造；`02` 补齐原本缺失的编号，作为通吃数通研发/安全研发/车联网与嵌入式 Linux/C++ 后端的核心简历主项目。下一棒：**Grok（完成 W1 架构挑刺与面试 8 问）**、**Muse（产出 `PcapPlusPlus` + `nDPI` 源码导读）**、**Antigravity（启动 Docker Linux 编译环境与 M1 骨架）**。
+- **2026-11-30 | Grok**：完成任务单 A。在文末写入 5 条按「先写先炸」排序的实现合同、2 个已核对体量的公开数据集及端口扫描缺口、M1–M2 面试 8 问。03 只做了速览：帧队列同样使用带 acquire/release 的单生产者队列，细节留到 03 启动后。下一棒：**Antigravity** 按第 1、5 条定 M1 的 `PacketSlot` 与 SPSC 接口，再生成 `netguard-dpi` 骨架；**Muse** 写 PcapPlusPlus / nDPI 导读时，释放点和「每 worker 一个检测模块」与第 4 条保持一致。
+
+## Grok W1 架构评审与面试拷打题
+
+评审范围是 M1–M2 的实现合同。nDPI 只审生命周期，不审检测规则。5 条按编码和压测时的爆炸顺序排列。
+
+### 1. 架构挑刺（5 条）
+
+#### 1. 包缓冲跨线程
+
+`PcapFileReaderDevice::getNextPacket` 会在下一次调用时覆盖同一个 `RawPacket` 的内部缓冲。Reader 把 `RawPacket*`、`Packet&` 或指向 payload 的 `string_view` 推进 worker 队列后，worker 读到的是后一个包，或者是已经 `close` 的设备。告警队列若再保存这个指针，落盘线程继续使用失效内存。
+
+修正：
+
+- Reader 独占 `RawPacket`。入队对象是定长 `PacketSlot`：PCAP 时间戳、caplen、wirelen、L3 偏移、一份有上界的字节拷贝（建议 2048，超出只记 `truncated`）。
+- Slot 从**目标 worker 自己的定容池**取出，经该 worker 的 SPSC 移交所有权。Worker 归还之前，Reader 不得复用该槽。
+- Reader 的 `close` 晚于全部槽归还。
+- 单测用 ThreadSanitizer，并让 Reader 故意快于 worker。
+
+#### 2. 分片、极小首片、VLAN 与 ICMP 先于对称哈希
+
+非首片没有端口。首片被切到小于 L4 头时同样没有端口。镜像口一侧带 802.1Q、另一侧不带，按未剥离的字节哈希会把两个方向送进不同 worker。ICMP Port Unreachable 的外层五元组指向网关，内层才是原流。重叠分片和分片洪泛会把重组表打满。
+
+修正：
+
+- 固定顺序：剥净 Ethernet / 802.1Q / QinQ / MPLS / PPPoE，再进入 IPv4/IPv6。只要是分片（含极小首片）就进重组器；拼成完整数据报之后才算对称五元组。
+- 重组键是 `(地址族, src, dst, proto, frag_id)`，与 worker 键分开。IPv4 的 16 位 Identification 和 IPv6 的 32 位 ID 不能混用。
+- 重叠分片直接丢弃并计数（IPv6 按 RFC 5722）。每键的片数、字节数、未完成条目总数、超时（建议 2 秒，时钟与流表相同）都做成配置硬顶，超限不分配。
+- ICMP 差错只拿内层五元组查找已有流；查不到就丢，不为 ICMP 新建业务流。
+- 对称键把两端排成有序的 `(地址, 端口)`，并写入 L4 协议与地址族。Worker 数在启动时固定为 2 的幂。未知隧道保持为一条 L3 流，不把外层头当成内层五元组。
+
+#### 3. 流表准入、哈希与时间轮
+
+每个 worker 的表只有本线程在写。这里引入无锁哈希，换来的是 ABA 和安全回收，没有省掉任何跨线程锁。`std::hash` / `std::unordered_map` 可以被构造出大量碰撞；每条伪造 SYN 再分配一个 nDPI 流上下文，内存先被半连接耗尽。全局 LRU 会让新的 SYN 淘汰已经建立的长流。
+
+时间轮若由另一个线程摘链，会和 worker 形成释放后使用。只在来包时推进，空闲 worker 上的流不会老化。离线回放改用墙钟后，超时跟着 `tcpreplay -t` 走，和报文里的时间无关。PCAP 时间戳回退时把轮倒拨，会重复触发或跳槽。FIN 之后立刻复用五元组，下一条连接会接上旧流的序列号。
+
+修正：
+
+- 每 worker 一张单线程拥有的普通哈希表。简历口径写成「分片后单线程拥有，无共享写」。
+- 哈希使用进程启动时生成种子的 SipHash-2-4，或同等带密钥的短输入 MAC。
+- 流对象只从定容池分配。池空就是建流失败，失败路径上没有隐式 `new`。
+- embryonic（超时 1–3 秒，总配额小，并按源 /24 再限额）与 established 分池。embryonic 耗尽时丢弃新 SYN 并计数，不淘汰 established。
+- 老化只在本 worker 循环里做。`now` 由调用方注入：离线用 PCAP 时间戳，在线用 `CLOCK_MONOTONIC`。时间回退时钳制并计数。
+- Flow 用侵入式链表挂在轮槽上并保存槽号。超时、关闭、驱逐都走同一个 `unlink_and_release()`。
+- TCP 先进入 TIME_WAIT（时长写成配置，回放建议 trace 时间 10 秒）再还池。期间同五元组仍属于旧流。
+
+#### 4. nDPI 模块、流上下文与热路径
+
+`ndpi_detection_module_struct` 不能跨线程使用。全局一个模块就是数据竞争。新版本的流上下文由库提供分配函数，按旧博客里的 `sizeof(struct ndpi_flow_struct)` 自行分配，尺寸一旦对不上就是越界。漏掉的 `ndpi_free_flow` 通常出现在建流失败、表满、超时和进程退出。对大象流每包都进检测，PPS 会先掉下去。
+
+传入检测函数的指针必须是 L3 起点，长度必须是剩余 L3 长度，时间单位是毫秒。把含以太网头的 caplen 配给 L3 指针，AddressSanitizer 会报越界读。检测函数返回后，库不保证还能使用包内指针。
+
+修正：
+
+- 每个 worker 一个检测模块。`ndpi_finalize_initialization` 完成之前不收包。
+- 用该版本头文件里的分配/释放函数。流上下文与 Flow 同生同灭，唯一释放点是 `unlink_and_release()`，其中调用 `ndpi_free_flow`。先打印分配尺寸，池槽按这个尺寸对齐。
+- 调用时传入 L3 指针、L3 长度、毫秒时间戳。
+- 最多处理 16 个包，或该版本的 extra-packet 回调归零后，置 `classified`。之后热路径只跑状态机。SNI 和 DNS 名拷进 Flow 内的定长数组。
+- 检测调用栈里不入队、不写文件。
+
+#### 5. SPSC 被当成多生产者队列
+
+N 个 worker 写同一条 SPSC，索引会互相覆盖。队列满时阻塞 worker，磁盘速度会变成检测速度。先入队、再由落盘线程聚合，SYN 洪水会先把队列填满，聚合窗口看到的是被丢弃之后的样本。
+
+手写队列若只用 `volatile` 或普通自增：x86 的 TSO 上经常能过，RK3588 的弱内存序上会撕裂。ThreadSanitizer 不能替代这块板上的同一组测试。head 与 tail 落在同一缓存行，会把两个核的缓存行打穿。
+
+修正：
+
+- Reader 到每个 worker 一条 SPSC，每个 worker 到落盘线程再各一条。每条队列只有一个生产者。
+- 槽位是 POD。生产者用 `memory_order_release` 发布，消费者用 `memory_order_acquire` 观察。head 与 tail 分属不同缓存行。
+- 队列满时丢弃新元素，只增加本 worker 的 `dropped_packets` 或 `dropped_alerts`。数据面不等待条件变量。
+- 告警在入队前按 `(rule_id, 对端 /24)` 做滑动窗口，只发送边沿事件和周期摘要。
+- 落盘线程只写文件和指标，不回调流表。
+- x86 跑通之后，在 RK3588 上复跑同一 SPSC 测试。03 的帧队列沿用这组顺序约束。
+
+### 2. 实测数据集与容器回放
+
+官方页都要先填 UNB 的下载表单。第三方整包镜像不作为地面真值。两条合在一起覆盖 SYN Flood 与 DNS 异常。端口扫描没有落在 100MB–1GB、且标签干净的官方整包，缺口单独写明。
+
+#### 切片 A：CIC-DDoS2019 测试日的单个 PCAP
+
+- 页面：<https://www.unb.ca/cic/datasets/ddos-2019.html>
+- 引用：Iman Sharafaldin, Arash Habibi Lashkari, Saqib Hakak, Ali A. Ghorbani, “Developing Realistic Distributed Denial of Service (DDoS) Attack Dataset and Taxonomy”, IEEE ICCST, 2019。许可允许镜像，使用和再分发都要带这篇引用。
+- 日历以正文和文件名为准：训练日 2018-01-12（`PCAP-01-12`，含 DNS 反射与 SYN），测试日 2018-03-11（`PCAP-03-11`，含 SYN）。官网表格里的 First Day / Second Day 与这段正文不一致，对不上时以文件名和 CSV 类名为准。
+- 原始流量被切成约 200MB 一个的 PCAP。测试日整包 `PCAP-03-11.zip` 为 2,000,948,331 字节（约 2.00GB），比 1GB 上限大约一倍；解压后只留一个 200MB 分片做 W1 回放。
+- 这个分片可以用来打 SYN Flood 的建流与老化。论文里的测试日 PortScan，在 CSV 中对应 Portmap 反射（UDP/111），不计入端口扫描检出率。
+- 训练日尾卷 `PCAP-01-12_0750-0818.zip` 为 462,715,773 字节（约 463MB）。它只是当天末尾，不假定其中含有 10:52–11:05 的 DNS 反射或 13:29–13:34 的 SYN。
+
+#### 切片 B：CIC-Bell-DNS-EXF-2021 全量 PCAP
+
+- 页面：<https://www.unb.ca/cic/datasets/dns-exf-2021.html>
+- 引用：Samaneh Mahdavifar 等, “Lightweight Hybrid Detection of Data Exfiltration using DNS based on Machine Learning”, IEEE ICCNS, 2021。许可允许镜像，使用时带这篇引用。
+- 官网给出的 PCAP 总量是 270.8MB，直接落在区间内。以页面 Table 2 为准：Heavy Attack 147.6MB，Heavy-Benign 90.3MB，Light Attack 20.7MB，Light-Benign 62.4MB。正文里有一处把 heavy/light 的兆字节数写反，制表时用 Table 2。
+- 标签按时间戳区分 benign、light、heavy，攻击按 audio、compressed、exe、image、text、video 分类。它测的是高熵子域和 DNS 渗出。它不包含 SYN Flood，也不包含端口扫描，也不能代替训练日的 DNS 反射放大。
+
+#### 端口扫描缺口
+
+CIC-IDS2017 周五 `Friday-WorkingHours.pcap` 为 8.3GB，超出本周预算，W1 不下。官网周五下午在防火墙规则关闭后给出 nmap 的 `sS/sT/sF/sX/sN/...` 时间表，`sS` 从 14:51 开始；这才是端口扫描标签。磁盘允许后再按官网时间表切窗口。CSV 标签是流级的，回联键用规范化五元组加上时间窗。
+
+#### 容器内离线压测
+
+- 吞吐主路径用 PcapPlusPlus 直接读文件。`tcpreplay` 只做第二轮「在线网卡」实验。发送 PPS 与引擎处理 PPS、队列丢包、P99、RSS 分开列表。
+- 文件魔数决定打开方式：经典 pcap 用 `PcapFileReaderDevice`，pcapng 用 `PcapNgFileReaderDevice`。
+- Linux 容器里做网卡回放时加 `NET_ADMIN` 和 `NET_RAW`，用 veth 对或 host 网络。注入的包默认不进入本容器协议栈。Docker Desktop 的虚拟网卡没有物理线速，结果不写成交换机 Gbps。
+- 回放前关闭目标接口的 rx/tx checksum、GRO、GSO、TSO。公开 PCAP 的校验和经常不正确，卸载打开时主机会把包丢掉。
+- `tcpreplay -t` 会把包间隔压成 0。时钟只使用第 3 条定下的注入 `now`，超时用例才有定义。
+- 数字取清空 page cache 后的一轮；热缓存轮单独列出。overlayfs 上的第一轮主要在读盘。
+- `caplen < wirelen` 的包进入 `truncated` 计数，不放进漏报分母。没有回程的捕获，nDPI 会停在未知协议，这项单独统计。
+- 容器不配默认路由。攻击 PCAP 只做文件读取，不向实验室上行接口回放。
+
+### 3. M1–M2 面试 8 问
+
+口径按 TP-LINK / 深信服 C++ 研发一面。每问先写失败模式，再写数据结构和顺序。只背出「对称哈希、无锁、时间轮」不得分。候选人转去讲检测规则、XDP 或 eBPF 时，拉回包所有权和流表。
+
+**Q1.** 从 `getNextPacket` 到 worker 处理完，包字节的主人是谁？同一个 `RawPacket` 最早在哪次调用后失效？Slot 里保留哪几个字段？
+
+踩分点：下一次 `getNextPacket` 覆盖缓冲；队列里是池化 `PacketSlot`（时间戳、caplen、wirelen、L3 偏移、有界拷贝）；截断单独计数；零拷贝只在解析和检测都于同一次读取内完成时成立。
+
+**Q2.** 对称键的字节布局是什么？给出两对不同的五元组，使 `src^dst` 加 `sport^dport` 落入同一个 worker。运行中把 worker 从 4 改成 6，已有流去哪？
+
+踩分点：两端按 `(地址, 端口)` 排序，键含协议和地址族；XOR 可交换，同时会撞车并损失熵；worker 数启动时固定为 2 的幂；IPv4 与 IPv6 不共用一个未标版本的键。
+
+**Q3.** IPv4 非首片、只有 8 字节的首片、多一层 802.1Q 的反向包、ICMP Port Unreachable，分别由哪个键决定 worker？重组表哪四项满了就丢？
+
+踩分点：先剥 L2，再重组，再算五元组；极小首片也进重组器；ICMP 用内层五元组且不新建流；重叠分片丢弃；片数、字节、条目数、超时都有硬顶。
+
+**Q4.** 还有哪个线程会写这条 Flow？只剩 worker 自己在写时，无锁哈希省掉了什么、多付了什么？SPSC 的 head/tail 在 RK3588 上用哪种 memory order？
+
+踩分点：单所有者用普通哈希表；无锁哈希额外引入 ABA 和回收；共享点是队列索引和计数器；release 发布、acquire 观察；`volatile` 或普通自增只在 x86 上碰巧通过；计数器按 64 字节对齐。
+
+**Q5.** 表中已有大量 ESTABLISHED，攻击者每包更换伪造源地址发送 SYN。池满时淘汰谁？这里使用 `std::hash` 会怎样？
+
+踩分点：embryonic 独立配额和短超时，满了丢新 SYN 并计数；不淘汰 established；使用带启动种子的 SipHash 或同等算法；对象来自定容池；源地址或 /24 另有半连接上限。
+
+**Q6.** 离线与在线各用哪个时钟做时间轮的 `now`？PCAP 时间戳回退 50ms 时轮怎么处理？FIN 一到就把五元组还池，下一条 SYN 接上了什么？
+
+踩分点：离线用 PCAP 时间戳，在线用 `CLOCK_MONOTONIC`，都由调用方注入；回退钳制并计数；侵入式链表 O(1) 摘除，三条回收路径同一个函数；TIME_WAIT 结束前五元组仍属于旧流；空闲 worker 也要推进时间轮。
+
+**Q7.** 8 个 worker 共用一条告警队列，磁盘写满。`push` 可以阻塞吗？聚合放在入队前和放在落盘线程里，洪水下的差别是什么？
+
+踩分点：SPSC 只能有一个生产者；满了丢新告警，数据面不阻塞；聚合在生产者侧，否则队列里已经是残缺样本；槽内是 POD；落盘线程不持有 `Flow*`；丢弃计数可以被读出，且热路径不加锁。
+
+**Q8.** 简历草稿写着「tcpreplay 4.2 Mpps，8 线程比单线程快 7 倍，ASAN 全绿」。哪几次测量补上之后，这组数才成立？
+
+踩分点：引擎 PPS、丢包、P99、RSS 与 tcpreplay 发送 PPS 分开；单线程基线使用同一 PCAP 和同一时钟；TSan 单独一轮；冷页缓存单独一轮；时间基写进报告；x86 通过后在 RK3588 复跑同一 SPSC 测试。
