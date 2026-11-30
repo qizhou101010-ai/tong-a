@@ -45,20 +45,22 @@
 - **交付文件 1**：`docs/02-pcapplusplus-ndpi-guide.md` ✅（412 行，含 `PcapPlusPlus` 与 `nDPI` RAII 生命周期与 8 条泄漏点清单；总控复核提示：M3 集成 `nDPI` 时需在 Docker/CI 固定发行版 tag，防止 `ndpi_init_detection_module` 在 4.x 与 `dev` 间签名差异）
 - **交付文件 2**：`docs/weekly-drill-w1.md` ✅（223 行，W1 共 35 题，已结合 `02` 号项目场景编排）
 
-### 任务单 C → Antigravity（反重力，✅ W1/M1 已完成，🔄 正在落地 M2 核心并发与流表）
+### 任务单 C → Antigravity（反重力，✅ W1/M1 与 M2 核心并发流表均已完成双绿交付）
 - **交付仓库**：独立公开简历仓库 `https://github.com/qizhou101010-ai/netguard-dpi`
-- **W1 已完成**：M1 骨架 + Ubuntu 24.04 ASAN/UBSAN CI 绿灯（Run `46385454486`）。
-- **W2 进行中**：严格按 Grok 合同第 1、3、5 条落地 M2（`SipHash-2-4`、双 SPSC `PacketSlot` 池化所有权、单线程独占分片流表 + embryonic/established 分池 + /24 限额 + 单调时钟侵入式时间轮 + TIME_WAIT + Ubuntu 24.04 **ASAN + TSan 双流水线 CI**）。
+- **M1 已完成**：骨架 + Ubuntu 24.04 ASAN/UBSAN CI 绿灯（Commit `395b6b2`，Run `46385454486`）。
+- **M2 已完成**：严格按 Grok 合同第 1、3、5 条落地 `SipHash-2-4`、双 SPSC `PacketSlot` 池化所有权（`acquire/release` + 64B 对齐，移除每包冗余 `RawPacket` 拷贝）、单线程独占分片流表（`embryonic`/`established` 分池 + `/24` 限额零分配拒包 + `SYN+RST` 防占槽 + 注入单调时钟侵入式时间轮 + `TIME_WAIT`）以及 `--workers` 多线程 CLI（Commit `71f8f9a`）。Ubuntu 24.04 **ASAN+UBSAN 与 ThreadSanitizer 双并行 CI Run `46388959395` 14/14 全部一次绿灯通过**。
 
 ---
 
-## 5. W2 预排任务单（M2 落地完成后触发）
-- **Muse 任务单 B2**：对照 `netguard-dpi` M2 头文件与 Grok 评审第 2 条（分片/极小首片/QinQ/ICMP 差错内层五元组），编写 `docs/02-m2-edge-cases-and-drill-w2.md`（W2 每日 5 问八股：C++ 内存序 acquire/release、伪共享、SipHash、IP 分片重组与 SYN Flood 防护 + M2 单测边界用例清单）。
-- **Grok 任务单 A2（Ask 模式单轮，预算 <=15% 周额度）**：M2 CI 双绿后，把 `spsc_queue.hpp` + `flow_table.cpp` 核心代码喂给 Grok 做一轮极限 Code Review 与模拟一面（对照 Q1–Q8 拷打用户）。
+## 5. W2 当前执行任务单（已解锁，按下方直接派发）
+- **Muse 任务单 B2（可执行）**：对照 `netguard-dpi` `71f8f9a` 头文件与 Grok 评审第 2 条（IPv4/IPv6 分片重组、极小首片、重叠丢弃、QinQ、ICMP 差错内层五元组），在 `tong-a` 新增 `docs/02-m2-edge-cases-and-drill-w2.md`（W2 每日 5 问共 35 题八股：C++ 内存序 acquire/release、伪共享、SipHash、IP 分片重组与 SYN Flood 防护 + M2.5 分片重组与 ICMP 单测边界用例清单）。
+- **Grok 任务单 A2（Ask 纯问答模式单轮，预算 <=15% 周额度）**：把 `netguard-dpi` 的 `spsc_queue.hpp` + `flow_table.cpp`（或仓库链接 + 关键片段）喂给 Grok 做极限 Code Review，并对照 `02` 号案卷 Q1–Q8 对用户做首轮模拟一面拷打。
+- **Antigravity 任务单 C2（下一步工程）**：落地 **M2.5**（Grok 合同第 2 条：IPv4/IPv6 分片重组器 + 重叠丢弃 + 极小首片 + 片数/字节/条目/2s 超时四项硬顶 + ICMP 差错内层五元组只查不建流），随后进入 **M3**（固定 tag 的 `nDPI` 每 Worker 独立模块 + <=16 包快路径 + 生产者侧滑动窗口告警聚合）。
 
 ---
 
 ## 6. 总控变更记录
+- **2026-11-30 | Antigravity（总控）**：完成 `netguard-dpi` M2 交付（Commit `71f8f9a`），GitHub Actions Ubuntu 24.04 **ASAN+UBSAN 与 ThreadSanitizer 双 Job（Run `46388959395`）14/14 全绿通过**；解锁 W2 三 AI 派单（Muse B2 / Grok A2 / Antigravity M2.5）。
 - **2026-11-30 | Antigravity（总控）**：合入 Grok 任务单 A 完整评审至 `projects/02-linux-cpp-dpi-gateway.md`，W1 三项任务 3/3 全部闭环；正式转入 M2（SipHash-2-4 + 双 SPSC `PacketSlot` 池 + 单线程分片流表 + 时间轮 + ASAN/TSan 双 CI）编码阶段。
 - **2026-11-30 | Antigravity（总控）**：登记任务单 B（Muse `e110b77`）与任务单 C（Antigravity `netguard-dpi` `395b6b2` + Ubuntu 24.04 ASAN CI Run `46385454486` 全绿）完成状态。当前 W1 进度：**2/3 完成，仅等 Grok 任务单 A 架构评审与 8 道面试题回传**。
 - **2026-11-30 | Antigravity（总控）**：重写全局调度板，登记 `agents/antigravity.md`，新增 `02` 主战案卷，升级 `03` 为纯 C++ RK3588 副战案卷，归档 `01`/`04` 为 `paused`，并发布 W1 三 AI 精确分发任务单。下一棒：**Grok 执行任务单 A，Muse 执行任务单 B，Antigravity 待命启动 W1 环境与 M1 骨架**。

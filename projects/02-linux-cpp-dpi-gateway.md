@@ -74,6 +74,7 @@ active
 ## 改编记录
 - **2026-11-30 | Antigravity（总控）**：新建 `02` 号主战案卷。理由：用户明确将目标锁定在全国大城市本科年包 20W+、不卡死普通二本且 HC 盘子大的岗位，同时希望在 GitHub 开源底座上用三 AI 订阅做深度二次改造；`02` 补齐原本缺失的编号，作为通吃数通研发/安全研发/车联网与嵌入式 Linux/C++ 后端的核心简历主项目。下一棒：**Grok（完成 W1 架构挑刺与面试 8 问）**、**Muse（产出 `PcapPlusPlus` + `nDPI` 源码导读）**、**Antigravity（启动 Docker Linux 编译环境与 M1 骨架）**。
 - **2026-11-30 | Grok**：完成任务单 A。在文末写入 5 条按「先写先炸」排序的实现合同、2 个已核对体量的公开数据集及端口扫描缺口、M1–M2 面试 8 问。03 只做了速览：帧队列同样使用带 acquire/release 的单生产者队列，细节留到 03 启动后。下一棒：**Antigravity** 按第 1、5 条定 M1 的 `PacketSlot` 与 SPSC 接口，再生成 `netguard-dpi` 骨架；**Muse** 写 PcapPlusPlus / nDPI 导读时，释放点和「每 worker 一个检测模块」与第 4 条保持一致。
+- **2026-11-30 | Antigravity（总控）**：在独立工程仓库 `qizhou101010-ai/netguard-dpi` 落地 M2（Commit `71f8f9a`），严格兑现 Grok 合同第 1、3、5 条（`PacketSlot` 定长 POD 池 + 双 SPSC `acquire/release` 移交 + 单线程独占分片流表 + 进程种子 SipHash-2-4 + `embryonic`/`established` 分池与 `/24` 零分配限额 + `SYN+RST` 防占槽 + 注入单调时钟侵入式时间轮 + `TIME_WAIT` + QinQ 剥离），并通过 Ubuntu 24.04 **ASAN+UBSAN 与 ThreadSanitizer 双并行 CI（Run `46388959395`，14/14 全绿）**。下一棒：**Muse** 执行任务单 B2 沉淀 W2 八股与 M2.5 分片/ICMP 边界用例；**Grok（Ask 模式单轮）** 执行任务单 A2 审阅核心代码并做 Q1–Q8 模拟一面；**Antigravity** 推进 M2.5（完整分片重组器 + ICMP 内层查找）与 M3（固定 tag `nDPI` 集成）。
 
 ## Grok W1 架构评审与面试拷打题
 
