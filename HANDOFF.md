@@ -47,20 +47,19 @@
 
 ## 4. 下一阶段待办路线图（按优先级推进）
 
-### 阶段 1：本地 Linux / WSL2 实机压测与 README 量化回填
-1. **`02` (`netguard-dpi`) M4 实机跑数**：
-   - 在 Linux / WSL2 中使用 root 跑 `scripts/run_bench_matrix.sh`（区分 cold / warm 页缓存，非 root 仅能标 `unpurged_cold`），生成百万包合成 PCAP（`scripts/generate_synth_pcap.py`）并下载官方切片（CIC-DDoS2019 单个 200MB 分片 + CIC-Bell-DNS-EXF-2021 270.8MB），跑 `scripts/eval_recall_fpr.py` 与 `scripts/profile_perf.sh`（`perf` 火焰图）。
-   - 将实测 `engine_pps` / `engine_gbps` / `drop_rate_pct` / P50 / P99 / RSS / Recall / FPR 与两类误报降噪实录（FP-1 DNS 白名单、FP-2 可信网段）回填至 `netguard-dpi/README.md`。
-2. **`03` (`netguard-ctl`) M3 双 `netns` + `veth` 公平实机跑数**：
-   - 在 Linux / WSL2 中以 `-DCMAKE_BUILD_TYPE=Release`（`-O2 -DNDEBUG` 无 sanitizer）构建，使用 `sudo ./scripts/run_m3_bench_matrix.sh build-release` 跑完完整公平矩阵（含 `R1` vs `RN`、`RN_minus1` 128B & 4KiB 抽核必降、`RN_reuseport`、`RN_binary`、`L0/Lsync/Lasync` tmpfs 对比、4-IP 客户端主动关闭短连接列）与 `scripts/profile_perf.sh`。
-   - 确认所有拟写入 README 的行 `validity == VALID`（`high_water == 0`、`log_drop == 0`、`srv_tw_delta <= 16`、抽核必降通过），绝不把 `path=lo` 写入正式排名表；回填至 `netguard-ctl/README.md`。
+### 阶段 1：本地 Linux / WSL2 实机压测与 README 量化回填（✅ 实机跑数、火焰图与 README 回填已完工）
+1. **`02` (`netguard-dpi`) M4 实机跑数（✅ 已完成并回填 `netguard-dpi/README.md` + `docs/bench/`）**：
+   - 在 VMware VT-x Ubuntu 22.04.5 LTS（10 vCPU / 7.8 GiB RAM，开启硬件 `vPMC`，测后已恢复 `.vmx`）完成 100 万包 `1/2/4/8` Worker × `nDPI off/on` × 真实 `drop_caches` `cold/warm` 16 格矩阵（4 Worker nDPI 全开 **`2.78 Mpps` / `1.65 Gbps`、0 丢包、P99 = `1µs`、RSS `122.8 MiB`**）、硬件 `perf`（**IPC `2.30`** + `flame-oncpu.svg`）、**100 万包全量 ASAN+UBSAN / TSan 0 泄漏 0 竞态验证**，以及可控带标签 FP-1/FP-2 降噪对照（DNS FP `8→0`、SYN FP `1→0`）。
+   - **可选补充项**：因 UNB 官方服务器 `cicresearch.ca` 在自动化期间不可达，按红线未伪造也未使用未校验第三方镜像；待用户通过 UNB 官网表单下载 `CIC-DDoS2019`（200MB 分片）与 `CIC-Bell-DNS-EXF-2021`（270.8MB）后，用 `scripts/eval_recall_fpr.py` 一键补跑即可。
+2. **`03` (`netguard-ctl`) M3 双 `netns` + `veth` 公平实机跑数（✅ 已完成 11/11 `VALID` 并回填 `netguard-ctl/README.md` + `docs/bench/`）**：
+   - 以 Release `-O2 -DNDEBUG`（`ulimit -n 65536`、10s 预热 + 30s 测量）跑完官方 11 格双 `netns` + `veth` 公平矩阵（**11/11 全部 `VALID`**，绝无 `path=lo`）：`R1` `137.2k` → `RN` **`788.3k QPS`（5.74×）**、`RN-1` 实降 `-55.3%` / `-30.5%`、`mpstat` 确认客户端 4 核 `72.8%–76.6% < 80%`、Binary `NG01` **`727.0k QPS`**、4KiB 分片环 POST **`352.0k QPS`**、tmpfs `Lasync` **`599.8k QPS`（+25.7% vs `Lsync`，2,318 万条 0 丢条）**、ext4 真实磁盘 `Lasync` +23.6% 0 丢条、4-IP 短连接 **`ng_srv TIME_WAIT = 0`**，并生成 `docs/bench/ngctl_perf.svg`。
 
-### 阶段 2：简历 STAR 条目与双项目联合叙事
-- 基于双项目真实实测数据撰写可直接投递深信服 / 奇安信 / TP-LINK / 锐捷 / 新华三 / 顺丰 / 华为 OD 的中英文简历项目 STAR 条目（强调「数据面 `netguard-dpi` + 控制面 `netguard-ctl`」共享 `SpscQueue` / 侵入式时间轮 / 分片无锁架构的体系化设计）。
+### 阶段 2：简历 STAR 条目与双项目联合叙事（✅ 已完工）
+- 已基于全部真实实测数据沉淀中英文简历 STAR 成品、分赛道投递策略与 5 条防穿帮自检清单：`docs/resume-star-dual-project.md`。
 
-### 阶段 3：集中面试冲刺（先手答 Q2 / Q3 / Q4）
+### 阶段 3：集中面试冲刺（🔄 唯一剩余主线：先手答 Q2 / Q3 / Q4）
 1. 用户先手写作答 `docs/interview-pending-questions.md` 中的 **Grok A2 Q2 / Q3 / Q4**（严禁提前剧透），点评后打包发给 Grok 做一面追问打分。
-2. 串联 `docs/weekly-drill-w1..w4.md` 与双项目真实排坑史（如 `Channel::removed_` 半关闭排空、Linux loopback 200ms 零窗口、`ShardedFixedRing` 去锁化、ASan FakeStack/quarantine、未来时间戳锁死时间轮等）完成 2 轮深信服 / TP-LINK 标准全真模拟技术面。
+2. 串联 `docs/weekly-drill-w1..w4.md` 与双项目真实排坑史（含本次实机 `perf` 发现 `AlertAggregator::flush_expired` 39.39% 空转热点、`Channel::removed_` 半关闭排空、`ShardedFixedRing` 去锁化、未来时间戳 60s 钳制等）完成 2 轮深信服 / TP-LINK 标准全真模拟技术面。
 
 ---
 
