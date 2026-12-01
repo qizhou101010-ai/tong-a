@@ -306,6 +306,8 @@ ssh user@rk3588 'cd /home/user && ./netguard_tests --gtest_filter="SpscQueue.*"'
 - 多次调用可以建多个独立模块，但多次调用不能并行，这是 02 号项目每 worker 一个模块的依据之一。
 - 版本差异要说清楚：4.x 与 `dev` 的签名可能不同，换 tag 必须对照头文件重核，不能背旧博客的签名。
 
+> **【总控勘误 | 2026-12-01 Antigravity 实测 `ntop/nDPI 4.14` 头文件】**：在已固定的官方 tag **`4.14`** 源码（`src/include/ndpi_api.h`）及 `netguard-dpi` `76f6f6f`/`03f8ac5` 中，`ndpi_init_detection_module(struct ndpi_global_context *g_ctx)` 实际为**单参数**（传 `nullptr`/`NULL`），第二个许可证枚举参数是在 **`6.0` / `dev`** 分支才引入的签名变化。面试答本题时请直接按实测回答：「4.14 为单参数 `g_ctx`；6.0/dev 新增了 license 参数，因此项目在 Docker 与 CI 中锁定 `4.14` tag 并在运行时调用 `ndpi_detection_get_sizeof_ndpi_flow_struct()`（x86_64 实测 `1176B`）」。
+
 ### Q3. 为什么每个 worker 要独占一个 nDPI 模块，而不是全局一个加锁共享？
 踩分：
 - `ndpi_detection_module_struct` 不是线程安全的共享对象，全局一个模块就是数据竞争。
