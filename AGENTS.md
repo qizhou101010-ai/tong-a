@@ -21,7 +21,7 @@
 - **重要硬件前提纠偏（2026-12-01 用户明确）**：用户手头**没有实体 RK3588 开发板**（此前 `DeepCW-RK3588` 系协助他人项目）。因此全线放弃依赖专有板卡/NPU 驱动的路线，坚持 **100% 零硬件成本、纯 Linux x86_64 实机可复现数据 + 通用 `aarch64` 交叉编译与 QEMU 弱内存序验证**，杜绝简历虚标。
 - **项目组合（数据面 + 控制面黄金双核）**：
   - **P0 主战 `02`（`qizhou101010-ai/netguard-dpi`，70% 精力）**：Linux C++17 多线程 DPI 流量检测与防护引擎（✅ **代码与 52/52 三轨 CI 已全面封板**，`52e4166`）。
-  - **P1 副战 `03`（`qizhou101010-ai/netguard-ctl`，30% 精力）**：纯 Linux C++17 多 Reactor 高并发网络框架与安全控制面网关（✅ **已收口 Grok A6 全部 2 条阻断项与 VmRSS 断言收紧，三轨 CI 18/18 + 3×重复 54/54 全绿交付**，`ff68c3c`，待 Grok A7 复审封板）。
+  - **P1 副战 `03`（`qizhou101010-ai/netguard-ctl`，30% 精力）**：纯 Linux C++17 多 Reactor 高并发网络框架与安全控制面网关（✅ **代码、三轨 CI 18/18 + 3×54/54 及 Grok A7 复审已正式放行封板**，`ff68c3c`）。
 - **已暂停案卷**：`01`（STM32F103 RT-Thread）与 `04`（ESP32 + PCB）已标为 `paused` 归档，**任何席位不要再消耗额度去改编 `01` 和 `04`**。
 
 ---
@@ -98,11 +98,12 @@
       - `Ubuntu 24.04 (ASAN + UBSAN)`：18/18 PASSED + `--gtest_repeat=3 --gtest_break_on_failure` 54/54 PASSED（~2.50s/轮，0 泄漏/0 UAF/0 UB）；
       - `Ubuntu 24.04 (ThreadSanitizer)`：18/18 PASSED（0 data race/0 死锁）；
       - `Release M3 Smoke & ARM64 Cross-Compile (QEMU)`：`bash -n` 语法通过；loopback 调试冒烟（`path=lo` 仅冒烟不进 M3 排名）：HTTP 128B `171,998 QPS`、HTTP 4KiB POST 分片环 `155,885 QPS`（`p99=326µs`）、Binary `NG01` `202,446 QPS`、短连接 `400 QPS` 内核 `ss` 实测 **`server TIME_WAIT (sport=:19080) = 0`、`client TIME_WAIT (dport=:19080) = 1216`**、异步日志 1,584,747 条 100% 精确落盘（`high_water_total=0 / log_drop_total=0`）+ `aarch64` `qemu-aarch64` 500k SPSC 0 乱序（19.11 Mmsg/s）。
-  - **Grok 任务单 A7（🔄 待发，Ask 纯问答单轮复审）**：针对 `qizhou101010-ai/netguard-ctl` 提交 `ff68c3c` 复核 A6 两条阻断项与 VmRSS 断言收口情况，给出最终封板结论；待 A7 放行后，双项目全部代码封板，进入本地 Linux/WSL2 实机跑数回填 README 与集中攻克模拟面试题（含暂挂的 Grok Q2/Q3/Q4）。
+  - **Grok 任务单 A7（✅ 已正式「放行封板」）**：复核 `73825a9..ff68c3c`（`1dbc9f4`、`ff68c3c` 共 8 文件），确认 Reactor 主路径与 C1–C5 未被改动，短连接客户端主动关闭与 `run_m3_bench_matrix.sh` 双侧 `TIME_WAIT`/0.8×上限/`RN_minus1` 校验、4KiB POST / `type=3` / `GET /api/v1/alerts` 的 `ShardedFixedRing` 与分片计数、以及收紧后的 VmRSS 断言和 Run `46611006811` 三轨 CI（含内核 `ss` 门禁）全部对齐，实网与双 netns 压测路径无先爆缺口，**正式放行封板**。双项目（`02` + `03`）至此全部完成代码封板，正式进入新窗口阶段：**本地 Linux/WSL2 实机跑数回填 README + 简历 STAR 撰写 + 集中模拟面试（含暂挂的 Grok A2 Q2/Q3/Q4，原题已落盘至 `docs/interview-pending-questions.md`，总交接入口见根目录 `HANDOFF.md`）**。
 
 ---
 
 ## 7. 总控变更记录
+- **2026-12-01 | Grok（A7 放行封板）& Antigravity（总控交接落盘）**：Grok A7 复核 `netguard-ctl` `73825a9..ff68c3c` 后正式**放行封板**，`02`（`netguard-dpi` `52e4166`）与 `03`（`netguard-ctl` `ff68c3c`）双项目代码与三轨 CI 全部封板；同步沉淀 `docs/interview-pending-questions.md`（原样抢救并保留 Grok A2 暂挂的 Q2/Q3/Q4 题干，零剧透）与根目录 `HANDOFF.md`（单页交接快照），切换至全新 0 压缩聊天窗口推进下一阶段：**本地 Linux/WSL2 实机压测回填 README + 简历 STAR 精修 + 模拟面试冲刺**。
 - **2026-12-01 | Antigravity（总控）**：验收并一次性收口 Grok A6 对 `netguard-ctl` 的全部 2 条阻断项与 VmRSS 断言收紧（Commit `1dbc9f4` → `ff68c3c`，三轨 CI Run `46611006811` 全绿）：① `ngctl_bench --mode short` 改发 HTTP/1.1 `keep-alive` + 客户端主动 `shutdown(SHUT_WR)` 等对端被动 FIN，`run_m3_bench_matrix.sh` 补齐 `ng_srv`/`ng_cli` 双侧 `TIME_WAIT` 校验、4-IP 0.8× 上限校验、`RN_minus1_http_1k_4KiB` 及 128B/4KiB 抽核必降自动判废；② 新增 `ShardedFixedRing`（每 I/O 线程独立缓存行对齐预分配定容环，O(1) `memcpy` 零堆分配 + `GET /api/v1/alerts` 锁外排序拼接）与每分片 `ShardCounter` 彻底消除 `state_mutex_` 与 `erase(begin)`；③ 收紧 C4/C5 全部 `VmRSS` 断言（含 `rss_after_16`）并新增 3 组回归单测，CI 实测 ASAN 18/18 + 3×54/54、TSan 18/18、Release 4KiB POST 155.9k QPS 及内核 `ss` `server TIME_WAIT = 0` vs `client TIME_WAIT = 1216`。下一棒：**Grok（Ask 纯问答单轮）执行任务单 A7 复审 `netguard-ctl` `ff68c3c` 并确认封板**。
 - **2026-12-01 | Antigravity（总控）**：完成 `03`（`qizhou101010-ai/netguard-ctl`）任务单 C5 M1–M3 全量工程交付并通过三轨 CI（Commit `73825a9`，Run `46603644613`：`Ubuntu 24.04 ASAN+UBSAN` 15/15 + 3x 复跑 45/45 零泄漏/零 UAF、`ThreadSanitizer` 15/15 零竞态、`Release M3 Smoke & ARM64 QEMU` loopback 调试冒烟 217.7 万条请求 SPSC 异步日志零丢条且 `high_water_total=0` + `aarch64` 500k SPSC 0 乱序）；同步沉淀了半关闭 `Channel::removed_`、`EventLoop::runInLoopSync` 与 `EventLoopThread::stopAndJoin` 退出竞态、`ControlPlaneServer` 流水线恢复读零冗余 `readv` 与 Linux loopback SWS 零窗口避坑等关键工程修复。下一棒：**Grok（Ask 纯问答单轮）执行任务单 A6 终审 `netguard-ctl` `73825a9`**。
 - **2026-12-01 | Antigravity（总控）**：① 在 `netguard-dpi` 收口 Grok A4 Part 1 最后 3 条实网硬伤（未来时间戳跳变防护、Established `RST` 立即回池、池满滞留 `Embryonic` 后续包重试晋升）+ 3 条先炸回归单测（Commit `d99f940`，三轨 CI Run `46588783502` **52/52 一次全绿 + M4 20k 包 0 丢包**），并清理“RK3588 实体板”措辞，`02` 号项目代码正式封板；② 用户明确手里无 RK3588 开发板并拍板 **方案 A**，将 P1 副战 `03` 正式纠偏为 **零硬件、纯 Linux C++17 多 Reactor 高并发网络服务与安全控制面（`netguard-ctl`）**，保留 Muse B4 (`5e647c7`) 留痕，并派发 Grok 任务单 A5 与 Muse 任务单 B5。
