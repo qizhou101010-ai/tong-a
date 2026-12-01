@@ -20,8 +20,8 @@
 - **求职画像**：沈阳大学（普通二本）通信工程大三（2028 届），目标全国大城市（北上广深杭宁蓉汉苏西等）**本科年包 20W+、不卡死普通二本、HC 盘子大**的研发岗（覆盖深信服/奇安信安全研发、TP-LINK/锐捷/新华三数通研发、顺丰/同花顺/华为 OD 与泛 C++ 后端、车联网/工业控制 Linux 研发）。
 - **重要硬件前提纠偏（2026-12-01 用户明确）**：用户手头**没有实体 RK3588 开发板**（此前 `DeepCW-RK3588` 系协助他人项目）。因此全线放弃依赖专有板卡/NPU 驱动的路线，坚持 **100% 零硬件成本、纯 Linux x86_64 实机可复现数据 + 通用 `aarch64` 交叉编译与 QEMU 弱内存序验证**，杜绝简历虚标。
 - **项目组合（数据面 + 控制面黄金双核）**：
-  - **P0 主战 `02`（`qizhou101010-ai/netguard-dpi`，70% 精力）**：Linux C++17 多线程 DPI 流量检测与防护引擎（✅ **代码与 52/52 三轨 CI 已全面封板**）。
-  - **P1 副战 `03`（`qizhou101010-ai/netguard-ctl`，30% 精力）**：纯 Linux C++17 多 Reactor 高并发网络框架与安全控制面网关（`epoll` ET + `eventfd` + `timerfd`/时间轮 + `Buffer` 零拷贝 `readv`/`writev` 高水位背压 + 复用 `02` `SpscQueue` 异步日志 + 二进制 RPC / HTTP/1.1 Keep-Alive 控制面，与 `02` 组成数据面 + 控制面闭环）。
+  - **P0 主战 `02`（`qizhou101010-ai/netguard-dpi`，70% 精力）**：Linux C++17 多线程 DPI 流量检测与防护引擎（✅ **代码与 52/52 三轨 CI 已全面封板**，`52e4166`）。
+  - **P1 副战 `03`（`qizhou101010-ai/netguard-ctl`，30% 精力）**：纯 Linux C++17 多 Reactor 高并发网络框架与安全控制面网关（✅ **M1–M3 全部代码、单测、压测工具链与三轨 CI 已全绿交付**，`73825a9`，待 Grok A6 终审封板）。
 - **已暂停案卷**：`01`（STM32F103 RT-Thread）与 `04`（ESP32 + PCB）已标为 `paused` 归档，**任何席位不要再消耗额度去改编 `01` 和 `04`**。
 
 ---
@@ -79,15 +79,22 @@
 - **Grok 任务单 A4 Part 1 & `02` 最终封板（✅ 已完成 `d99f940`，三轨 CI Run `46588783502` 52/52 全绿）**：
   - 一次性收口 Grok A4 对 `02` 的最后 3 条实网硬伤：① `FlowTable`/`FragReassembler`/`DpiEngine::publish_clock` 全链路增加 `max_clock_forward_jump_us`（默认 60s）未来时间戳跳跃防线，杜绝单个恶意未来包永久锁死时间轮；② `Established` 上收到 `RST` 立刻调 `unlink_and_release(EstablishedReset)` 回池（不再走 10s `TimeWait` 防池耗尽）；③ `FlowEntry::saw_reverse_syn_ack` 支持池满滞留的 `Embryonic` 流在后续 ACK/数据包上重试 `promote_embryonic` 恢复晋升；同时修正 `run_bench_matrix.sh` 非 root 时 CSV 标签为 `unpurged_cold` 并清理所有“RK3588 实体板”措辞。
   - `netguard-dpi` **代码与 CI 正式封板**（Run `46588783502`：`ASAN+UBSAN` 52/52 3.19s + M4 20k 包 0 丢包、`TSan` 52/52 3.44s、`ARM64 QEMU` 500k SPSC 0 乱序 7.06 Mmsg/s），后续仅需用户在 Linux/WSL2 上跑公开 PCAP 矩阵填 README 并集中刷面试题。
-- **W4 当前派单（`03` 方案 A 纠偏启动：`netguard-ctl` 纯 Linux C++17 多 Reactor 高并发控制面网关）**：
+- **W4 当前派单（`03` 方案 A 纠偏推进：`netguard-ctl` 纯 Linux C++17 多 Reactor 高并发控制面网关）**：
   - 说明：Muse B4（`5e647c7`）与 Grok A4 Part 2 已作为 RK3588 方案历史留痕归档，其中 `docs/weekly-drill-w4.md` 的 ARM64 弱内存序、背压、`perf`/ASAN/RSS 排查等通用八股仍可直接复习复用。
-  - **Grok 任务单 A5（🔄 待发，Ask 纯问答模式单轮）**：针对新 P1 副战 `03`（`qizhou101010-ai/netguard-ctl`：One-Loop-Per-Thread 多 Reactor `epoll` ET + `eventfd` + `timerfd`/时间轮踢空闲连接 + `Buffer`/`readv`/`writev` 高水位背压 + 复用 `02` `SpscQueue` 异步日志 + 二进制长度前缀 RPC & HTTP/1.1 Keep-Alive 控制面 + 优雅停机），开出 **5 条按「先写先炸」排序的 M1–M2 实现合同**（含对应先炸测试与公平压测口径）。
-  - **Muse 任务单 B5（🔄 待发）**：在 `tong-a` 产出 `docs/03-linux-epoll-reactor-guide.md`（对齐 `chenshuo/muduo` 核心调用链：`EventLoop` / `EPollPoller` / `Channel` / `TcpConnection` `shared_from_this` 与 `tie()` 防析构 UAF + 8 条高并发 `epoll` 踩坑/泄漏清单）与 `docs/03-m1-m2-edge-cases.md`（半包粘包、`EAGAIN` 写背压高水位、`EPOLLRDHUP` 对端半关闭、回调内关连接防 UAF、空闲踢除边界单测规格；无需重写 W4 35 题）。
-  - **Antigravity 任务单 C5（🔄 待 Grok A5 合同回传或用户指令后立即建库）**：在 `https://github.com/qizhou101010-ai/netguard-ctl` 交付纯 Linux C++17 多 Reactor 网络框架与安全控制面工程 + 三轨 CI（Ubuntu 24.04 ASAN+UBSAN、TSan、ARM64 QEMU），并与 `netguard-dpi` 形成数据面 + 控制面闭环；两项目全完工后集中带用户攻克模拟面试题（含暂挂的 Grok Q2/Q3/Q4）。
+  - **Muse 任务单 B5（✅ 已完成 `b93e84a`）**：已交付 `docs/03-linux-epoll-reactor-guide.md`（对齐 `chenshuo/muduo` 源码核心调用链与 L1–L8 踩坑清单）与 `docs/03-m1-m2-edge-cases.md`（C01–C14 边界单测规格）。
+  - **Grok 任务单 A5（✅ 已完成并登记 `5674fad`）**：给出 `netguard-ctl` M1–M2 C1→C5 冻结实现合同（6 步 `pending_ready_` ET 循环、5 组先炸测试 `NgCtl.C1–C5`）与 M3 公平压测口径（双 `netns` + `veth` + 自带闭环压测器 + `HdrHistogram` + 9 条一票作废红线）。
+  - **Antigravity 任务单 C5（✅ M1–M3 全量工程交付且三轨 CI 全绿 `73825a9`）**：
+    - 独立公开仓库 `https://github.com/qizhou101010-ai/netguard-ctl`（46 文件），完整实现 `EventLoop`（6 步 ET + `pending_ready_` 循环、`eventfd`/`timerfd` 水平触发）、`EPollPoller`、`Channel`（`tie(weak_ptr)` + 独立 `removed_` 防半关闭排空跳过）、`Buffer`（`readv` 64KiB 栈上 `extra_buf` 慢路径溢出）、`Acceptor`（`accept4` 循环 + `EMFILE` 退避）、`TcpConnection`（64KiB 量子读写、水位滞回 `[L,H]`、硬顶 `C` 零分配拒收、空闲/组包双 `WheelNode`）、`TcpServer`（R1/RN + `SO_REUSEPORT` + 有序停机）、`IntrusiveTimingWheel`、`AsyncLogger`（`L0`/`Lsync`/`Lasync` + 复用 `02` `SpscQueue`）、`BinaryCodec`（`NG01` 12B 头 ≤256KiB）、`HttpCodec`（增量状态机 + 400/413/431 + Keep-Alive/HEAD）、`ControlPlaneServer`（4B 协议锁定 + 16/8 流水线背压 + 4 条桩路由）、自带闭环压测器 `ngctl_bench`（`HdrHistogram` + 计划时刻防 coordinated omission + 多源 IP 短连接）、`scripts/run_m3_bench_matrix.sh`（双 `netns` + `veth` 公平矩阵与 9 条作废检查）与 `scripts/profile_perf.sh`。
+    - GitHub Actions **三轨 CI（Run `46603644613`）全部 `success`**：
+      - `Ubuntu 24.04 (ASAN + UBSAN)`：15/15 PASSED + `--gtest_repeat=3 --gtest_break_on_failure` 45/45 PASSED（~2.29s/轮，0 泄漏、0 UAF、0 UB，不降级任何 `ASAN_OPTIONS`）；
+      - `Ubuntu 24.04 (ThreadSanitizer)`：15/15 PASSED（0 data race、0 死锁）；
+      - `Release M3 Smoke & ARM64 Cross-Compile (QEMU)`：`-O2 -DNDEBUG` 构建 + loopback 调试冒烟（`path=lo` 仅调试不进 M3 排名：HTTP Keep-Alive 324k QPS P99=253µs、Binary `NG01` 400k QPS P99=261µs、2,177,087 条请求日志 SPSC 异步落盘 `high_water_total=0 / log_drop_total=0 / errors=0`）+ `aarch64` 交叉编译 + `qemu-aarch64` 500,000 条 SPSC 消息 0 乱序（9.48 Mmsg/s）。
+  - **Grok 任务单 A6（🔄 待发，Ask 纯问答模式单轮）**：针对 `qizhou101010-ai/netguard-ctl` 提交 `73825a9` 做严格对照 A5 合同的终审（逐条核查 C1–C5 并发/状态机/背压/半关闭/停机边界与 M3 公平压测脚本红线），给出「放行封板」或「最多 3 条先爆级阻断项」。待 A6 放行后，双项目全部封板，进入本地 Linux/WSL2 实机跑数回填 README 与集中攻克模拟面试题（含暂挂的 Grok Q2/Q3/Q4）。
 
 ---
 
 ## 7. 总控变更记录
+- **2026-12-01 | Antigravity（总控）**：完成 `03`（`qizhou101010-ai/netguard-ctl`）任务单 C5 M1–M3 全量工程交付并通过三轨 CI（Commit `73825a9`，Run `46603644613`：`Ubuntu 24.04 ASAN+UBSAN` 15/15 + 3x 复跑 45/45 零泄漏/零 UAF、`ThreadSanitizer` 15/15 零竞态、`Release M3 Smoke & ARM64 QEMU` loopback 调试冒烟 217.7 万条请求 SPSC 异步日志零丢条且 `high_water_total=0` + `aarch64` 500k SPSC 0 乱序）；同步沉淀了半关闭 `Channel::removed_`、`EventLoop::runInLoopSync` 与 `EventLoopThread::stopAndJoin` 退出竞态、`ControlPlaneServer` 流水线恢复读零冗余 `readv` 与 Linux loopback SWS 零窗口避坑等关键工程修复。下一棒：**Grok（Ask 纯问答单轮）执行任务单 A6 终审 `netguard-ctl` `73825a9`**。
 - **2026-12-01 | Antigravity（总控）**：① 在 `netguard-dpi` 收口 Grok A4 Part 1 最后 3 条实网硬伤（未来时间戳跳变防护、Established `RST` 立即回池、池满滞留 `Embryonic` 后续包重试晋升）+ 3 条先炸回归单测（Commit `d99f940`，三轨 CI Run `46588783502` **52/52 一次全绿 + M4 20k 包 0 丢包**），并清理“RK3588 实体板”措辞，`02` 号项目代码正式封板；② 用户明确手里无 RK3588 开发板并拍板 **方案 A**，将 P1 副战 `03` 正式纠偏为 **零硬件、纯 Linux C++17 多 Reactor 高并发网络服务与安全控制面（`netguard-ctl`）**，保留 Muse B4 (`5e647c7`) 留痕，并派发 Grok 任务单 A5 与 Muse 任务单 B5。
 - **2026-12-01 | Antigravity（总控）**：验收 Grok A3 4 项代码挑刺与 Muse B3（`927b138`），在 `netguard-dpi` 完成 **A3 全部收口 + M4 压测/延迟直方图/白名单/ARM64 SPSC 工具链**（Commit `15416c2` → 严格有效吞吐口径修正 `03f8ac5`），GitHub Actions **三轨 CI（Run `46585756525`：ASAN+UBSAN 49/49 2.79s + M4 20k 包 0 丢包冒烟、TSan 49/49 2.19s、RK3588 ARM64 静态交叉编译 + QEMU 50 万条 SPSC 消息 0 乱序 7.83 Mmsg/s）全部一次绿灯通过**；顺手勘误 `docs/02-m3-m4-benchmark-and-drill-w3.md` W3 Day 1 Q2 的 `nDPI 4.14` 单参数签名细节。下一步派发 **Grok 任务单 A4**（`02` M4 终审 + `03` RK3588 5 条先爆合同）与 **Muse 任务单 B4**（`RKNPU2`/`RGA` 导读 + W4 八股），随后启动 P1 副战 `03` (`rk3588-cpp-pipeline`)。
 - **2026-12-01 | Antigravity（总控）**：按用户指示先推进完整工程交付（面试手答题留待项目完工后集中冲刺），在 `netguard-dpi` 完成 **M3（固定 tag `nDPI 4.14` + 每 Worker 独占模块与 `<=16` 包快路径 + 统一 `unlink_and_release()` 释放 + 三类异常检测 + 生产者侧滑窗聚合与每 Worker 独立 SPSC 异步 JSONL 落盘）**（Commit `76f6f6f`），GitHub Actions Ubuntu 24.04 **ASAN+UBSAN（2.00s）与 ThreadSanitizer（2.92s）双并行 CI Run `46568897476` 42/42 一次全绿通过**；已发布 Grok 任务单 A3（M3 代码审稿）与 Muse 任务单 B3（M4 压测规格与 W3 八股）。
