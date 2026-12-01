@@ -59,13 +59,22 @@
   - 一次性落地 Grok A2 全部 5 项修复 + M2.5 零堆偏移解析器（Ethernet/802.1Q/QinQ/MPLS/PPPoE/IPv4/IPv6/ICMP 差错内层五元组）+ Reader 侧单线程 `FragReassembler`（四项硬顶 + IPv4 丢重叠片先到者胜 + IPv6 RFC 5722 整条丢弃 + 极小首片保护 + 共享注入时钟）+ 全部 `T01–T16` 与 A2 回归单测。
   - Ubuntu 24.04 **ASAN+UBSAN（0.62s）与 ThreadSanitizer（0.65s）双并行 CI Run `46561849064` 35/35 一次全绿通过**。
 
-## 6. W3 预排任务单（用户完成 Q2/Q3/Q4 手答后切入 M3）
-- **Antigravity 任务单 C3（M3）**：在 Docker/CI 固定 `nDPI` 发行版 tag，每 Worker 独立 `ndpi_detection_module_struct` + `<=16` 包快路径 + 统一在 `unlink_and_release()` 调 `ndpi_free_flow()` + TLS SNI/DNS 提取 + 生产者侧按 `(rule_id, /24)` 滑动窗口告警聚合 + 每 Worker 到落盘线程独立 SPSC 异步落盘。
-- **Muse 任务单 B3**：对照 M3 告警规则与公开数据集（`CIC-DDoS2019` 200MB 切片 / `CIC-Bell-DNS-EXF-2021`），编写 M3 检测规则单测清单 + W3 每日 5 问八股（nDPI 状态机、TLS ClientHello/SNI、DNS 隧道熵值检测、`perf` 火焰图定位）。
+## 6. W3 当前执行任务单（用户已指示：先把整个项目做完，面试手答题留到完工后集中练兵）
+- **Antigravity 任务单 C3（✅ M3 已完成双绿交付 `76f6f6f`）**：
+  - 在 Docker 与 CI 中固定官方发行版 **`ntop/nDPI 4.14`**（`--with-only-libndpi` + `actions/cache@v4` 缓存），严格按 Grok W1 第 4、5 条与 Muse 导读 3.6 节落地：
+    - 每 Worker 独占 `NdpiModule`（冷路径初始化/退出互斥序列化保 TSan 洁净，热路径零锁；运行时获取 `ndpi_detection_get_sizeof_ndpi_flow_struct()`；`FlowTable` 声明顺序保证析构严格早于 `NdpiModule`）。
+    - 延迟零浪费分配：`ndpi_flow_struct` 仅在有载荷的 `Established`/`UdpActive` 流按需分配（伪造 `Embryonic` SYN 洪泛 0 次 nDPI 分配），唯一释放点统一收敛在 `FlowTable::unlink_and_release()` 调 `ndpi_free_flow()`。
+    - L3 精确切片 + `<=16` 包/额外剖析结束快路径截断 + TLS SNI / DNS / HTTP Host 定长数组拷贝。
+    - 三类异常检测器 `AnomalyDetector`（单 `/24` 与分布式分片 SYN Flood、抗压缩指针环且不受 nDPI 79 字节截断限制的无损 DNS QNAME 熵值隧道检测、TCP SYN 端口扫描）+ 生产者侧按 `(rule_id, /24)` 滑窗聚合 `AlertAggregator`（仅发边沿事件与周期摘要，队满非阻塞丢弃计 `dropped_alerts`）+ 每 Worker 独立 `SpscQueue<AlertEvent>` 到解耦 `AlertSink` 异步写 JSONL。
+  - Ubuntu 24.04 **ASAN+UBSAN（42/42，2.00s）与 ThreadSanitizer（42/42，2.92s）双并行 CI Run `46568897476` 一次全绿通过**。
+- **Grok 任务单 A3（🔄 待发，Ask 纯问答模式/网页端单轮）**：针对 `netguard-dpi` `76f6f6f` 的 M3 核心实现（`ndpi_wrapper`、`flow_table::inspect_ndpi`、`anomaly_detector`、`alert_sink`、`engine` 退出顺序）做实网/压测先爆级代码审稿（本轮不考面试题，纯审代码漏洞）。
+- **Muse 任务单 B3（🔄 待发）**：在 `tong-a` 产出 `docs/02-m3-m4-benchmark-and-drill-w3.md`——① M4 公开数据集（`CIC-DDoS2019` 200MB 切片 / `CIC-Bell-DNS-EXF-2021` 270.8MB）冷/热缓存压测、Recall/FPR 统计脚本规格、`perf` 火焰图命令与 RK3588 ARM64 SPSC 交叉复跑验收清单；② W3 35 道八股题（nDPI 生命周期与泄漏、TLS ClientHello/SNI、DNS 熵值与压缩指针攻击、生产者侧滑窗聚合、`perf` 火焰图定位）。
+- **W4 预排（M4 + P1 副战 `03`）**：Antigravity 收口 Grok A3 挑刺 -> 落地 M4 压测基准脚手架、`perf` 剖析与 RK3588 ARM64 交叉验证 -> 启动 `03` 副战项目 `rk3588-cpp-pipeline`。
 
 ---
 
 ## 7. 总控变更记录
+- **2026-12-01 | Antigravity（总控）**：按用户指示先推进完整工程交付（面试手答题留待项目完工后集中冲刺），在 `netguard-dpi` 完成 **M3（固定 tag `nDPI 4.14` + 每 Worker 独占模块与 `<=16` 包快路径 + 统一 `unlink_and_release()` 释放 + 三类异常检测 + 生产者侧滑窗聚合与每 Worker 独立 SPSC 异步 JSONL 落盘）**（Commit `76f6f6f`），GitHub Actions Ubuntu 24.04 **ASAN+UBSAN（2.00s）与 ThreadSanitizer（2.92s）双并行 CI Run `46568897476` 42/42 一次全绿通过**；已发布 Grok 任务单 A3（M3 代码审稿）与 Muse 任务单 B3（M4 压测规格与 W3 八股）。
 - **2026-12-01 | Antigravity（总控）**：验收 Muse 任务单 B2（`c3abbb1`）与 Grok 任务单 A2 5 条代码级挑刺，在 `netguard-dpi` 完成 **M2.5 + A2 五项修复 + T01–T16 全套单测**（Commit `102d701`），GitHub Actions Ubuntu 24.04 **ASAN+UBSAN 与 ThreadSanitizer 双 Job（Run `46561849064`）35/35 一次全绿通过**；下一步等用户手答 Grok Q2/Q3/Q4 后切入 M3（固定 tag `nDPI` + 告警滑窗聚合）。
 - **2026-11-30 | Antigravity（总控）**：完成 `netguard-dpi` M2 交付（Commit `71f8f9a`），GitHub Actions Ubuntu 24.04 **ASAN+UBSAN 与 ThreadSanitizer 双 Job（Run `46388959395`）14/14 全绿通过**；解锁 W2 三 AI 派单（Muse B2 / Grok A2 / Antigravity M2.5）。
 - **2026-11-30 | Antigravity（总控）**：合入 Grok 任务单 A 完整评审至 `projects/02-linux-cpp-dpi-gateway.md`，W1 三项任务 3/3 全部闭环；正式转入 M2（SipHash-2-4 + 双 SPSC `PacketSlot` 池 + 单线程分片流表 + 时间轮 + ASAN/TSan 双 CI）编码阶段。
